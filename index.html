@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#121214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="영상 검색">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>영상 검색 미리보기</title>
+<style>
+/* YouTube 다운로더 3.0의 검색 탭을 아이폰용으로 옮긴 것. 받기 기능은 없다: 검색과 미리보기만. */
+:root{--bg:#121214;--panel:#1c1c20;--line:#2e2e35;--ink:#f2f2f4;--dim:#a2a2ad;--accent:#ff5a4e;--focus:#7cc4ff;
+  --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  padding:calc(var(--top) + 10px) calc(var(--r) + 14px) 10px calc(var(--l) + 14px);border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center}
+h1{font-size:17px;margin:0 auto 0 0;font-weight:700;letter-spacing:-.01em}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;flex:none}
+.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icon[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+form{margin-top:10px}
+.q{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 14px;font-size:16px}
+.go{height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:700;flex:none}
+.go:disabled{opacity:.5}
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.filters select,.chan{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 8px;font-size:16px;width:100%}
+.chan{grid-column:1/-1;padding:0 12px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:8px -14px 0;padding:0 14px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:none;font-size:14px;color:var(--dim);white-space:nowrap}
+.chip.fav{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+main{padding:6px calc(var(--r) + 14px) calc(var(--bot) + 24px) calc(var(--l) + 14px);max-width:860px;margin:0 auto}
+.msg{color:var(--dim);font-size:14px;margin:10px 2px}
+.msg.err{color:#ff9b93}
+ul{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:min(42%,190px) minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--panel)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dur{position:absolute;right:5px;bottom:5px;background:rgba(0,0,0,.8);color:#fff;font-size:12px;padding:1px 5px;border-radius:5px;font-variant-numeric:tabular-nums}
+.t{font-size:15px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 4px}
+.meta{font-size:13px;color:var(--dim);line-height:1.35}
+.more[hidden]{display:none}
+.more{display:block;width:100%;height:48px;margin-top:14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.empty{padding:48px 8px;text-align:center;color:var(--dim)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+/* 미리보기·설정 시트 */
+.sheet{position:fixed;inset:0;z-index:20;display:none;background:rgba(0,0,0,.6)}
+.sheet.open{display:block}
+.card{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--panel);border-radius:18px 18px 0 0;
+  padding:12px calc(var(--r) + 16px) calc(var(--bot) + 18px) calc(var(--l) + 16px);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+.grab{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.grab h2{font-size:16px;margin:0}
+.player{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:0 -4px}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.pt{font-size:17px;font-weight:700;margin:12px 0 4px;line-height:1.3}
+.links{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{flex:1 1 140px;display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.desc{white-space:pre-wrap;font-size:14px;color:var(--dim);margin-top:12px;max-height:9.5em;overflow:hidden}
+.desc.full{max-height:none}
+label.f{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
+.key{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px}
+.help{font-size:14px;color:var(--dim)}
+.help ol{padding-left:1.2em;margin:6px 0}
+.help a{color:var(--focus)}
+@media(min-width:700px){.card{left:50%;right:auto;width:680px;transform:translateX(-50%);bottom:auto;top:6vh;border-radius:18px;animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>영상 검색 미리보기</h1>
+    <button class="icon" id="favBtn" type="button" aria-label="현재 검색과 필터를 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
+    <button class="icon" id="setBtn" type="button" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <form id="form" role="search">
+    <div class="row">
+      <input class="q" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="검색어" aria-label="검색어">
+      <button class="go" id="go">검색</button>
+    </div>
+    <div class="filters">
+      <select id="period" aria-label="업로드 기간"><option>전체 기간</option><option>최근 7일</option><option>최근 30일</option><option>최근 1년</option></select>
+      <select id="length" aria-label="영상 길이"><option>전체 길이</option><option>4분 미만</option><option>4~20분</option><option>20분 초과</option></select>
+      <select id="order" aria-label="정렬"><option>검색 순서</option><option>최신순</option><option>조회수순</option></select>
+      <input class="chan" id="chan" type="text" autocomplete="off" placeholder="채널 이름 필터 (선택)" aria-label="채널 이름 필터">
+    </div>
+  </form>
+  <div class="chips" id="chips" aria-label="즐겨찾기와 최근 검색"></div>
+</header>
+
+<main>
+  <p class="msg" id="msg" role="status"></p>
+  <ul id="list"></ul>
+  <div id="empty" class="empty"></div>
+  <button class="more" id="more" type="button" hidden>검색 결과 더 보기</button>
+</main>
+
+<div class="sheet" id="preview" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <div class="card">
+    <div class="grab"><h2>미리보기</h2><button class="icon" data-close type="button" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="player" id="player"></div>
+    <p class="pt" id="pTitle"></p>
+    <p class="meta" id="pMeta"></p>
+    <div class="links">
+      <a class="btn primary" id="pOpen" href="#" target="_blank" rel="noopener">YouTube 앱에서 열기</a>
+      <button class="btn" id="pChan" type="button">이 채널만 보기</button>
+    </div>
+    <p class="desc" id="pDesc"></p>
+  </div>
+</div>
+
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div class="card">
+    <div class="grab"><h2 id="sTitle">설정</h2><button class="icon" data-close type="button" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label class="f" for="key">YouTube Data API 키</label>
+    <input class="key" id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+    <div class="links"><button class="btn primary" id="saveKey" type="button">저장</button><button class="btn" id="clearHist" type="button">최근 검색 지우기</button></div>
+    <div class="help">
+      <p>키는 이 아이폰의 브라우저에만 저장됩니다. 무료 한도는 하루 10,000단위이고 검색 한 번(결과 25개)에 약 101단위가 듭니다. 하루 약 95번 검색할 수 있습니다.</p>
+      <p>키 만들기:</p>
+      <ol>
+        <li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud 콘솔</a>에서 프로젝트를 만들고 YouTube Data API v3를 사용 설정</li>
+        <li>사용자 인증 정보 → API 키 만들기</li>
+        <li>키 제한: 애플리케이션은 'HTTP 리퍼러'로 이 페이지 주소만, API는 YouTube Data API v3만 허용</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const PERIOD_DAYS = [0, 7, 30, 365];
+const LENGTHS = ['any', 'short', 'medium', 'long'];          // API 기준: 4분 미만 / 4~20분 / 20분 초과 (3.0과 같다)
+const ORDERS = ['relevance', 'date', 'viewCount'];
+const PAGE = 25;
+const S = { key: store.get('ytKey', ''), recent: store.get('recent', []), favorites: store.get('favorites', []),
+  query: null, token: null, items: [], ids: new Set(), busy: false, opener: null };
+
+const filter = () => ({ q: $('q').value.trim(), channel: $('chan').value.trim(),
+  period: $('period').selectedIndex, length: $('length').selectedIndex, order: $('order').selectedIndex });
+const same = (a, b) => a.q === b.q && a.channel === b.channel && a.period === b.period && a.length === b.length && a.order === b.order;
+
+function setMsg(text, err) { $('msg').textContent = text; $('msg').className = 'msg' + (err ? ' err' : ''); }
+
+function durLabel(iso) {
+  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || '');
+  if (!m) return '';
+  const h = (+m[1] || 0) * 24 + (+m[2] || 0), mi = +m[3] || 0, s = +m[4] || 0;
+  if (iso === 'P0D') return '라이브';
+  return h ? `${h}:${String(mi).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${mi}:${String(s).padStart(2, '0')}`;
+}
+function views(n) {
+  if (n == null) return '';
+  n = +n;
+  if (n >= 1e8) return `조회수 ${(n / 1e8).toFixed(1).replace(/\.0$/, '')}억회`;
+  if (n >= 1e4) return `조회수 ${(n / 1e4).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}만회`;
+  return `조회수 ${n.toLocaleString('ko-KR')}회`;
+}
+function ago(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const days = Math.floor((Date.now() - d) / 864e5);
+  if (days < 1) return '오늘'; if (days < 7) return `${days}일 전`; if (days < 30) return `${Math.floor(days / 7)}주 전`;
+  if (days < 365) return `${Math.floor(days / 30)}개월 전`; return `${Math.floor(days / 365)}년 전`;
+}
+function decode(s) { const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value; }   // API 제목의 &amp; 등
+
+async function api(path, params) {
+  const u = new URL('https://www.googleapis.com/youtube/v3/' + path);
+  for (const [k, v] of Object.entries({ ...params, key: S.key })) if (v !== '' && v != null) u.searchParams.set(k, v);
+  const r = await fetch(u);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const reason = j.error?.errors?.[0]?.reason || '';
+    const text = { quotaExceeded: '오늘 검색 한도를 다 썼습니다. 한국 시간 오후 4~5시쯤(태평양 자정) 초기화됩니다.',
+      keyInvalid: 'API 키가 올바르지 않습니다. 설정에서 확인하세요.', badRequest: 'API 키가 올바르지 않습니다. 설정에서 확인하세요.',
+      ipRefererBlocked: '이 주소에서는 키를 쓸 수 없습니다. 키 제한(HTTP 리퍼러)에 이 페이지 주소를 추가하세요.',
+      forbidden: 'YouTube Data API v3가 사용 설정되어 있는지 확인하세요.', accessNotConfigured: 'YouTube Data API v3가 사용 설정되어 있는지 확인하세요.' }[reason];
+    throw new Error(text || j.error?.message || `요청 실패 (${r.status})`);
+  }
+  return j;
+}
+
+async function search(more) {
+  if (S.busy) return;
+  if (!S.key) { openSheet('settings'); setMsg('먼저 설정에서 API 키를 넣으세요.', true); return; }
+  if (!more) {
+    const f = filter();
+    if (!f.q) { $('q').focus(); return; }
+    S.query = f; S.token = null; S.items = []; S.ids.clear();
+    S.recent = [f.q, ...S.recent.filter(x => x !== f.q)].slice(0, 15); store.set('recent', S.recent);
+    $('q').blur();
+    render();
+  }
+  S.busy = true; $('go').disabled = true; $('more').disabled = true;
+  setMsg((more ? '더 불러오는 중 · ' : '검색 중 · ') + S.query.q);
+  try {
+    const f = S.query;
+    const after = PERIOD_DAYS[f.period] ? new Date(Date.now() - PERIOD_DAYS[f.period] * 864e5).toISOString() : '';
+    const res = await api('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: PAGE,
+      q: f.q, order: ORDERS[f.order], videoDuration: LENGTHS[f.length], publishedAfter: after,
+      pageToken: S.token || '', regionCode: 'KR', relevanceLanguage: 'ko' });
+    const fresh = (res.items || []).map(x => x.id?.videoId).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id || '') && !S.ids.has(id));
+    if (fresh.length) {
+      const det = await api('videos', { part: 'snippet,contentDetails,statistics', id: fresh.join(',') });
+      const byId = new Map((det.items || []).map(v => [v.id, v]));
+      for (const id of fresh) {
+        const v = byId.get(id); if (!v) continue;
+        S.ids.add(id);
+        S.items.push({ id, title: v.snippet.title, channel: v.snippet.channelTitle, date: v.snippet.publishedAt,
+          desc: v.snippet.description || '', dur: v.contentDetails?.duration, views: v.statistics?.viewCount,
+          thumb: v.snippet.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${id}/mqdefault.jpg` });
+      }
+    }
+    S.token = res.nextPageToken || null;
+    setMsg('');
+  } catch (e) { setMsg(e.message, true); }
+  S.busy = false; $('go').disabled = false; $('more').disabled = false;
+  render();
+}
+
+function shown() {
+  const c = S.query?.channel.toLowerCase() || '';
+  return S.items.filter(x => !c || x.channel.toLowerCase().includes(c));
+}
+
+function render() {
+  const list = $('list'), rows = shown();
+  list.textContent = '';
+  for (const it of rows) {
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.className = 'item'; b.type = 'button'; b.dataset.id = it.id;
+    const th = document.createElement('div'); th.className = 'thumb';
+    const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = it.thumb; th.append(img);
+    const d = durLabel(it.dur); if (d) { const s = document.createElement('span'); s.className = 'dur'; s.textContent = d; th.append(s); }
+    const tx = document.createElement('div');
+    const t = document.createElement('p'); t.className = 't'; t.textContent = decode(it.title);
+    const m = document.createElement('p'); m.className = 'meta'; m.textContent = [it.channel, views(it.views), ago(it.date)].filter(Boolean).join(' · ');
+    tx.append(t, m); b.append(th, tx); li.append(b); list.append(li);
+  }
+  $('more').hidden = !S.token || !S.items.length;
+  const empty = $('empty');
+  if (rows.length) { empty.textContent = ''; }
+  else if (S.busy) { empty.textContent = ''; }
+  else if (!S.key) { empty.innerHTML = '<b>API 키가 필요합니다</b>오른쪽 위 설정에서 YouTube Data API 키를 넣으면 검색할 수 있습니다.'; }
+  else if (S.query && S.items.length) { empty.innerHTML = '<b>채널 필터에 맞는 영상이 없습니다</b>채널 이름을 지우거나 결과를 더 불러오세요.'; }
+  else if (S.query) { empty.innerHTML = '<b>검색 결과가 없습니다</b>검색어나 필터를 바꿔 보세요.'; }
+  else { empty.innerHTML = '<b>무엇을 볼까요?</b>검색한 뒤 영상을 누르면 이 화면에서 바로 미리보기합니다.'; }
+  if (S.query && rows.length && !S.busy && !$('msg').classList.contains('err'))
+    setMsg(`${S.query.q} · 표시 ${rows.length}/${S.items.length}`);
+  renderChips();
+}
+
+function renderChips() {
+  const box = $('chips'); box.textContent = '';
+  const f = filter();
+  $('favBtn').setAttribute('aria-pressed', String(S.favorites.some(x => same(x, f))));
+  const add = (label, cls, fn) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip ' + cls; c.textContent = label; c.onclick = fn; box.append(c); };
+  for (const fav of S.favorites) {
+    const extra = [fav.channel, fav.period ? $('period').options[fav.period].text : '', fav.length ? $('length').options[fav.length].text : '',
+      fav.order ? $('order').options[fav.order].text : ''].filter(Boolean).join(' · ');
+    add('★ ' + fav.q + (extra ? ' · ' + extra : ''), 'fav', () => { apply(fav); search(false); });
+  }
+  for (const q of S.recent.filter(q => !S.favorites.some(f => f.q === q))) add(q, '', () => { $('q').value = q; search(false); });
+}
+function apply(f) { $('q').value = f.q; $('chan').value = f.channel; $('period').selectedIndex = f.period; $('length').selectedIndex = f.length; $('order').selectedIndex = f.order; }
+
+function openSheet(id, from) {
+  S.opener = from || document.activeElement;
+  $(id).classList.add('open');
+  $(id).querySelector('[data-close]').focus();
+}
+function closeSheet(el) {
+  el.classList.remove('open');
+  if (el.id === 'preview') $('player').textContent = '';          // 닫으면 재생도 멈춘다
+  S.opener?.focus?.();
+}
+
+function preview(it, from) {
+  const f = document.createElement('iframe');
+  f.title = 'YouTube 플레이어';
+  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  f.allowFullscreen = true;
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.src = `https://www.youtube.com/embed/${it.id}?autoplay=1&playsinline=1&rel=0`;
+  $('player').textContent = ''; $('player').append(f);
+  $('pTitle').textContent = decode(it.title);
+  $('pMeta').textContent = [it.channel, durLabel(it.dur), views(it.views), it.date ? new Date(it.date).toLocaleDateString('ko-KR') : ''].filter(Boolean).join(' · ');
+  $('pOpen').href = `https://www.youtube.com/watch?v=${it.id}`;
+  $('pChan').onclick = () => { $('chan').value = it.channel; if (S.query) S.query.channel = it.channel; closeSheet($('preview')); render(); };
+  const d = $('pDesc'); d.textContent = it.desc; d.classList.remove('full'); d.onclick = () => d.classList.add('full');
+  openSheet('preview', from);
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); search(false); });
+$('more').addEventListener('click', () => search(true));
+$('list').addEventListener('click', e => { const b = e.target.closest('.item'); if (b) preview(S.items.find(x => x.id === b.dataset.id), b); });
+$('chan').addEventListener('input', () => { if (S.query) { S.query.channel = $('chan').value.trim(); render(); } else renderChips(); });
+for (const id of ['period', 'length', 'order']) $(id).addEventListener('change', () => { renderChips(); if (S.query && filter().q) search(false); });
+$('q').addEventListener('input', renderChips);
+$('favBtn').addEventListener('click', () => {
+  const f = filter(); if (!f.q) { $('q').focus(); return; }
+  const had = S.favorites.some(x => same(x, f));
+  S.favorites = had ? S.favorites.filter(x => !same(x, f)) : [...S.favorites, f];
+  store.set('favorites', S.favorites); renderChips();
+  setMsg(had ? '즐겨찾기에서 뺐습니다.' : '현재 검색과 필터를 즐겨찾기했습니다.');
+});
+$('setBtn').addEventListener('click', e => { $('key').value = S.key; openSheet('settings', e.currentTarget); });
+$('saveKey').addEventListener('click', () => {
+  S.key = $('key').value.trim(); store.set('ytKey', S.key); closeSheet($('settings'));
+  setMsg(S.key ? '키를 저장했습니다.' : '키를 지웠습니다.'); render();
+});
+$('clearHist').addEventListener('click', () => { S.recent = []; store.set('recent', []); renderChips(); setMsg('최근 검색을 지웠습니다.'); });
+for (const sh of document.querySelectorAll('.sheet')) {
+  sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-close]')) closeSheet(sh); });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.sheet.open'); if (o) closeSheet(o); } });
+
+render();
+}
+</script>
+</body>
+</html>
